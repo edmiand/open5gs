@@ -86,6 +86,14 @@ presenting: [demo/POC-RUNBOOK.md](demo/POC-RUNBOOK.md) · conformance: [CONFORMA
 - **Tailscale Funnel** on the existing userspace node `open5gs-vm1` (2026-11-26): `/oauth2/token`, `/device-identifier`,
   `/device-swap` (+ `/device-roaming-status` on 2026-11-27) published at `https://open5gs-vm1.tail5ec2cb.ts.net` for Guardian (guardian.dev). Tailnet policy got
   node attribute `funnel` for `tag:open5gs-vm1`. Undo: `tailscale funnel reset` (see README → Operations).
+- **CAMARA attestor in front of the gateway** (2026-11-29, EQTY attestation Option 2, code in `~/mobile-agent/camara-attestor`,
+  branch `feat/camara-attestor`). `camara-attestor.service` on 127.0.0.1:8091 runs in attest mode, signing with the user's
+  demo Guardian key (`/etc/camara-attestor/attestor.env`, root-only). All 4 Funnel paths now go to :8091 (it passes CAMARA calls
+  through unchanged), plus a new `/integrity` path. The user's copy of the agent's read token is in `~/camara-rollback/read-token`
+  (0600), and the pre-change Funnel status is in `~/camara-rollback/funnel-status-*.txt`. Undo: point the 4 paths back
+  to :8090, then `tailscale funnel --https=443 --set-path /integrity off` and
+  `sudo ~/mobile-agent/camara-attestor/install.sh mode passthrough`.
+- `~/.local/bin/tailscale`: a wrapper for the user-level tailscaled (passes `--socket`), so plain `tailscale` works.
 
 ## Gotchas learned
 
@@ -99,7 +107,11 @@ presenting: [demo/POC-RUNBOOK.md](demo/POC-RUNBOOK.md) · conformance: [CONFORMA
 - VM-local traffic to `10.45.0.1` is MASQUERADEd (`-s 10.45.0.0/16 ! -o ogstun`) → a UE can't be faked from the VM;
   real UE traffic arrives on `ogstun` with its own IP.
 - No passwordless sudo: the user restarts the service. For testing new code without a restart, run a second
-  instance on :8091 with a scratch config (`listen.port` and `qod.callback_base` changed).
+  instance on a spare port with a scratch config (`listen.port` and `qod.callback_base` changed). **:8091 is the
+  CAMARA attestor now**, so use another port (e.g. :18090).
+- Open5GS NFs have no boot unit: after a VM1 reboot run `~/open5gs/open5gs-ctl.sh start`. The gateway, mongod,
+  netconf, the attestor and tailscaled (user service, linger) come back on their own. If the network was late at boot,
+  the attestor may be left failed; restart it (a unit fix is pending).
 - Demo runs leave swap events → `lab_swap.py reset-history` before presenting.
 - CAMARA test definitions sometimes differ from the OpenAPI error lists (e.g. QoD duration → `INVALID_ARGUMENT`);
   we follow the test definitions.
@@ -138,3 +150,28 @@ presenting: [demo/POC-RUNBOOK.md](demo/POC-RUNBOOK.md) · conformance: [CONFORMA
   - Wrong-SIM finding: the AMF keeps a UE context (and its PEI) after the UE leaves, so a phone-only
     `match-identifier` for a departed SIM answers from stale data; phone + IP was not cross-checked.
     → Resolver now resolves every identifier and returns 422 `IDENTIFIER_MISMATCH` when they disagree.
+- **2026-11-29:**
+  - EQTY CAMARA attestation Option 2. This session built the attestor (phase 1); guardian built the plugins (identity v0.5.0,
+    roaming v0.2.0); ueransim built the agent's pull (phase 3). Phase 4 steps 1–4 are live: attest mode with the user's
+    demo key, Funnel through :8091, and the agent merges signed "Network evidence" per turn. guardian.dev exports verify
+    with two signers.
+  - The gateway itself is unchanged (still d07306971).
+  - Secret slip: the JWT `signing_key` from `config.yaml` was printed in a session transcript (a `sed` of the
+    `auth:` block). It wasn't shared. The user accepted keeping it for the first demo; rotation is due right after,
+    with the service-user key swap.
+  - After the demo, each on the user's go:
+    - put the Guardian service user's key into `attestor.env`;
+    - rotate the JWT key;
+    - optionally turn on the attestor registrar;
+    - fix the attestor unit's start-retry and silence its logging of every signature.
+- **2026-12-01:**
+  - QoD end to end with the OAI gNB/UE: QOS_M 60 s with applicationServer 0.0.0.0/0 reaches AVAILABLE in about 0.6 s.
+    Release at expiry crashed the unpatched OAI gNB (get_drb assert); with ueransim's OAI fix the full add/release
+    cycle is clean and N2 stays up. Gateway unchanged.
+  - Attestor contract v0.9.2 (guardian's repo):
+    - the attestor signs with its own Ed25519 key, DID `did:key:z6Mkne5k6t1xHqnUPQpUfp7ZbaQdau1P7KCogfckvwHP6BSY`,
+      created with `install.sh key`;
+    - registration makes one graph per turn under `5e1d7590-24c9-4745-bc4f-d2113633aef1`;
+    - the code is pushed on `feat/camara-attestor` (623017a) but not deployed; the live attestor still signs with
+      the demo key and the registrar is off;
+    - the service-user key is no longer needed.
