@@ -175,3 +175,16 @@ presenting: [demo/POC-RUNBOOK.md](demo/POC-RUNBOOK.md) · conformance: [CONFORMA
     - the code is pushed on `feat/camara-attestor` (623017a) but not deployed; the live attestor still signs with
       the demo key and the registrar is off;
     - the service-user key is no longer needed.
+  - Later on 2026-12-01: the v0.9.2 switch-over went live at about 16:35Z. 623017a signs with `local_persistent`
+    (z6Mkne5k…) and the registrar is on. The Funnel `/integrity` path is gone, and the agent's read token is revoked.
+  - Contract v0.11 (network evidence names) went live at 21:21:41Z, from mobile-agent `feat/camara-attestor-v0.11`
+    (568506d). `attestor.env` gained `CAMARA_OPERATOR_PLMN=999-70`.
+    - Nodes are named `T<n> · device match`, `T<n> · SIM match` and `T<n> · roaming`, plus the Credential
+      `T<n> Network` and the check `T<n> CAMARA check`. `<n>` comes from `X-Lineage-Turn-Index`. Without a usable
+      index, the first 8 chars of the turn ID replace `T<n>`.
+    - Each manifest also names the attestor's DID: "CAMARA attestor · operator network 999-70".
+    - The guardian.dev check passed (test graph 4fd26db4…, `tools/camara-phase0/p11_did_name.py`), and so did
+      ueransim's step 6 live chat (graph b1db850b…). v0.11 is closed.
+    - Rollback: `install.sh install` from `feat/camara-attestor` (623017a).
+    - Optional, not deployed: a12505f logs each manifest's name prefix and warns when a turn falls back.
+    - Still pending: rotating the gateway's JWT `signing_key`.
