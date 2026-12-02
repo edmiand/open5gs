@@ -188,3 +188,15 @@ presenting: [demo/POC-RUNBOOK.md](demo/POC-RUNBOOK.md) · conformance: [CONFORMA
     - Rollback: `install.sh install` from `feat/camara-attestor` (623017a).
     - Optional, not deployed: a12505f logs each manifest's name prefix and warns when a turn falls back.
     - Still pending: rotating the gateway's JWT `signing_key`.
+- **2026-12-02:**
+  - Contract v0.10 (QoD, `/priority`) attestor part deployed from mobile-agent `feat/camara-qod-trigger` (b0a6df7, local only, no push).
+    - `POST /qod/v1/trigger` on the attestor (:8091), published through Funnel. The caller's own bearer is sent to the gateway's
+      session create, so the gateway's token check is the check; 401 otherwise. It signs a start and an end record into a
+      per-turn QoD graph under `CAMARA_QOD_GRAPH_ID` (f14c2dac…, child of the project graph); the end is a second upload, no new PUT.
+    - Each QoD step has one small input Document (eqty_sdk needs a computation input): "T<n> QoD request" / "T<n> QoD status".
+    - The `guardian` client got `quality-on-demand:sessions:create` and `:read` (read is needed to poll the session with the same token).
+      Backup `config.yaml.bak-20261202-163542`. Gateway code unchanged.
+    - Live test by hand: failed outcome (unknown IP) and a 60 s QOS_M started, AVAILABLE in 0.5 s, end record at expiry. Two test graphs
+      (agent `live-test-open5gs`) remain under the QoD parent.
+    - Not yet done: the QoD plugin on guardian (their side), agent pull (ueransim), a live `/priority` chat. The UE IP changed to 10.45.0.30.
+    - Rollback: `install.sh install` from `feat/camara-attestor-v0.11`, remove the Funnel path, unset `CAMARA_QOD_GRAPH_ID`.
